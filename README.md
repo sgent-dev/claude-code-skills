@@ -1,5 +1,7 @@
 # claude-code-skills
 
+[日本語版 README はこちら](README.ja.md)
+
 A collection of Claude Code skills focused on **code quality, testing, and security** — the areas where AI-assisted development needs the most guardrails.
 
 ## Why these skills?
