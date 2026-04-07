@@ -1,6 +1,6 @@
 ---
 name: supply-chain-check
-description: Check package safety before adding or updating dependencies. Verifies download counts, maintenance status, known vulnerabilities, and typosquatting risks. Use when adding new packages or updating existing ones.
+description: Check package safety before adding or updating dependencies. Verifies download counts, maintenance status, known vulnerabilities, typosquatting, Trojan Source (BiDi), and homoglyph risks. Use when adding new packages or updating existing ones.
 ---
 
 # Supply Chain Check
@@ -58,7 +58,44 @@ Gather and evaluate:
    - Python: `setup.py` with system calls
    - Flag any package that executes code at install time
 
-### Step 4: Necessity Check
+### Step 4: Source Code Integrity — Invisible Unicode & Trojan Source
+
+Scan source files for invisible or deceptive Unicode characters that can hide malicious code.
+
+1. **Invisible Unicode characters**: Detect zero-width characters, Private Use Area, and BiDi control characters:
+
+   ```bash
+   # Detect invisible Unicode: PUA (E000-F8FF, F0000-FFFFD), zero-width (200B-200F, 2060-206F, FEFF),
+   # BiDi control (202A-202E, 2066-2069)
+   grep -rnP '[\x{E000}-\x{F8FF}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{206F}\x{2066}-\x{2069}\x{FEFF}\x{F0000}-\x{FFFFD}]' \
+     --include='*.py' --include='*.js' --include='*.ts' --include='*.go' --include='*.rs' \
+     --include='*.c' --include='*.cpp' --include='*.cs' --include='*.java' . 2>/dev/null
+   ```
+
+2. **Trojan Source (CVE-2021-42574)**: BiDi control characters (`U+202A`–`U+202E`, `U+2066`–`U+2069`) can reorder displayed text, making code appear different from what actually executes. A single RLO (`U+202E`) can reverse the visual order of an entire line while the compiler reads it left-to-right.
+
+   | Character | Codepoint | Effect |
+   |-----------|-----------|--------|
+   | LRO | U+202D | Left-to-right override |
+   | RLO | U+202E | Right-to-left override (flips displayed code) |
+   | LRI | U+2066 | Left-to-right isolate |
+   | RLI | U+2067 | Right-to-left isolate |
+   | FSI | U+2068 | First strong isolate |
+   | PDI | U+2069 | Pop directional isolate |
+
+3. **Homoglyph detection**: Detect visually identical characters from different scripts (e.g., Cyrillic `а` U+0430 vs Latin `a` U+0061) used to disguise malicious identifiers, package names, or URLs:
+
+   ```bash
+   # Detect Cyrillic characters in source files (common homoglyph source)
+   grep -rnP '[\x{0400}-\x{04FF}\x{0500}-\x{052F}]' \
+     --include='*.py' --include='*.js' --include='*.ts' --include='*.go' --include='*.rs' \
+     --include='*.c' --include='*.cpp' --include='*.cs' --include='*.java' . 2>/dev/null
+   ```
+
+   - Homoglyphs in **variable names, imports, or URLs** = high risk
+   - Homoglyphs in **comments or i18n strings** = likely legitimate — verify context
+
+### Step 5: Necessity Check
 
 Before approving the dependency:
 - Can this functionality be achieved with the **standard library**?
@@ -111,3 +148,5 @@ Status: ❌ REJECT
 - Do NOT approve packages with <100 downloads unless the user explicitly acknowledges the risk
 - Do NOT just check the direct dependency — verify the health of major transitive dependencies too
 - Do NOT block packages solely for being "small" — some niche packages are legitimate. Use the full picture.
+- ALWAYS scan source files for invisible Unicode and BiDi control characters — Trojan Source attacks are undetectable by visual code review
+- DO flag any homoglyphs found in identifiers, imports, or URLs — these are high-confidence indicators of an attack
